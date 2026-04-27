@@ -12,6 +12,8 @@ For the intended Mac user, use the one-command launcher:
 
 They can also double-click `run.command` in Finder. It creates `.venv`, installs dependencies and MediaPipe model files if needed, then starts the webcam app.
 
+Intel Macs need Python 3.12 because current MediaPipe releases no longer publish Intel macOS wheels. If Python 3.12 is installed, `run.command` finds it automatically and rebuilds `.venv` with the right interpreter.
+
 ### macOS
 
 Manual setup:
@@ -28,7 +30,7 @@ curl -L -o models/face_landmarker.task https://storage.googleapis.com/mediapipe-
 
 The alert uses the built-in macOS `Basso.aiff` sound through `afplay`.
 
-If `pip` cannot find a compatible `mediapipe` wheel on an Intel Mac, install Python 3.12 and recreate `.venv` with that interpreter. Current MediaPipe releases publish macOS ARM64 wheels, while recent Intel Mac wheels are available on older Python 3.9-3.12 releases.
+If `pip` cannot find a compatible `mediapipe` wheel on an Intel Mac, install Python 3.12 from python.org and run `run.command` again. The launcher will recreate `.venv` automatically.
 
 ### Debian/Ubuntu Test Machine
 

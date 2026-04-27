@@ -18,20 +18,57 @@ fail() {
     exit 1
 }
 
-find_python() {
-    if command -v "$PYTHON_BIN" >/dev/null 2>&1; then
-        command -v "$PYTHON_BIN"
+resolve_python() {
+    local candidate="$1"
+    if [[ "$candidate" == */* ]]; then
+        if [[ -x "$candidate" ]]; then
+            echo "$candidate"
+            return 0
+        fi
+    elif command -v "$candidate" >/dev/null 2>&1; then
+        command -v "$candidate"
         return 0
     fi
 
-    for candidate in \
-        /opt/homebrew/bin/python3 \
-        /usr/local/bin/python3 \
-        /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
-        /Library/Frameworks/Python.framework/Versions/*/bin/python3
-    do
-        if [[ -x "$candidate" ]]; then
-            echo "$candidate"
+    return 1
+}
+
+python_is_compatible() {
+    local python="$1"
+    if [[ "$IS_MAC_INTEL" == "1" ]]; then
+        "$python" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' >/dev/null 2>&1
+    else
+        "$python" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1
+    fi
+}
+
+find_python() {
+    local candidates=()
+    local candidate
+    local resolved
+
+    if [[ "$IS_MAC_INTEL" == "1" ]]; then
+        candidates=(
+            python3.12
+            /usr/local/bin/python3.12
+            /opt/homebrew/bin/python3.12
+            /Library/Frameworks/Python.framework/Versions/3.12/bin/python3
+            "$REQUESTED_PYTHON_BIN"
+        )
+    else
+        candidates=(
+            "$REQUESTED_PYTHON_BIN"
+            python3
+            /opt/homebrew/bin/python3
+            /usr/local/bin/python3
+            /Library/Frameworks/Python.framework/Versions/Current/bin/python3
+            /Library/Frameworks/Python.framework/Versions/*/bin/python3
+        )
+    fi
+
+    for candidate in "${candidates[@]}"; do
+        if resolved="$(resolve_python "$candidate")" && python_is_compatible "$resolved"; then
+            echo "$resolved"
             return 0
         fi
     done
@@ -39,21 +76,29 @@ find_python() {
     return 1
 }
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+venv_is_compatible() {
+    [[ -x ".venv/bin/python" ]] && python_is_compatible ".venv/bin/python"
+}
+
+REQUESTED_PYTHON_BIN="${PYTHON_BIN:-python3}"
+IS_MAC_INTEL=0
+if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "x86_64" ]]; then
+    IS_MAC_INTEL=1
+fi
+
 export GLOG_minloglevel="${GLOG_minloglevel:-2}"
 export TF_CPP_MIN_LOG_LEVEL="${TF_CPP_MIN_LOG_LEVEL:-2}"
 
 if ! PYTHON_BIN="$(find_python)"; then
-    fail "Python 3 is required. Install it from https://www.python.org/downloads/macos/ and run this again."
+    if [[ "$IS_MAC_INTEL" == "1" ]]; then
+        fail "This Intel Mac needs Python 3.12 for MediaPipe. Install Python 3.12 from https://www.python.org/downloads/macos/ and run this again."
+    fi
+    fail "Python 3.9 or newer is required. Install it from https://www.python.org/downloads/macos/ and run this again."
 fi
 
-if ! "$PYTHON_BIN" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
-    fail "Python 3.9 or newer is required."
-fi
-
-if [[ ! -x ".venv/bin/python" ]]; then
+if ! venv_is_compatible; then
     echo "Creating local Python environment..."
-    "$PYTHON_BIN" -m venv .venv || fail "Could not create .venv. Reinstall Python 3 and make sure the venv module is included."
+    "$PYTHON_BIN" -m venv --clear .venv || fail "Could not create .venv. Reinstall Python 3 and make sure the venv module is included."
 fi
 
 VENV_PY=".venv/bin/python"
@@ -80,8 +125,8 @@ if ! "$VENV_PY" -c 'import cv2; from mediapipe.tasks.python.vision.face_landmark
     "$VENV_PY" -m pip install --upgrade pip || fail "Could not update pip."
 
     if ! "$VENV_PY" -m pip install --upgrade -r requirements.txt; then
-        if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "x86_64" ]]; then
-            fail "Could not install MediaPipe. On Intel Macs, install Python 3.12 from python.org, delete the .venv folder, and run this again."
+        if [[ "$IS_MAC_INTEL" == "1" ]]; then
+            fail "Could not install MediaPipe. This Intel Mac must use Python 3.12 from python.org."
         fi
         fail "Could not install dependencies. Check the internet connection and run this again."
     fi
