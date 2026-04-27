@@ -1,0 +1,6 @@
+FACE_BOX_PADDING = 20
+COOLDOWN_SECONDS = 3.0
+CAMERA_INDEX = 0
+SHOW_LANDMARKS = True
+HAND_LANDMARKER_MODEL = "models/hand_landmarker.task"
+FACE_LANDMARKER_MODEL = "models/face_landmarker.task"
