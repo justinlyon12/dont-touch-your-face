@@ -25,16 +25,20 @@ class TouchAlerter:
         self.send_notification = send_notification
         self.last_alert_time: Optional[float] = None
 
-    def alert(self, now: Optional[float] = None) -> bool:
+    def alert(self, now: Optional[float] = None, audible: bool = True) -> bool:
         now = time.time() if now is None else now
         if self.last_alert_time is not None and now - self.last_alert_time < self.cooldown_seconds:
             return False
 
         self.last_alert_time = now
-        self._play_sound()
-        if self.send_notification:
-            self._send_notification()
+        if audible:
+            self._play_sound()
+            if self.send_notification:
+                self._send_notification()
         return True
+
+    def reset(self) -> None:
+        self.last_alert_time = None
 
     def _play_sound(self) -> None:
         if sys.platform == "darwin" and os.path.exists(self.sound_path):
